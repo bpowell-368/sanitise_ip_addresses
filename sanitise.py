@@ -111,21 +111,19 @@ def ask_for_which_addresess_to_randomise(ip_dict: dict[str, object]) -> list[str
             print("No IPs selected, please try again")
 
 #Function to search files for ip addresses, and replace
-def sanitise_ip_addresses(source_path: Path, destination_path: Path, ip_addresses: dict[str, str]) -> list[str]:
+def sanitise_ip_addresses(source_path: Path, destination_path: Path, ip_addresses: dict[str, str]) -> None:
     pattern = re.compile(
         r"(?<![0-9])("
         + "|".join(re.escape(ip) for ip in sorted(ip_addresses, key=len, reverse=True))
         + r")(?![0-9])"
     )
-    sanitised_text_list: list[str] = []
     try:
         with source_path.open("r", encoding="utf-8") as src, destination_path.open("w", encoding="utf-8") as dest:
             for line in src:
                 dest.write(pattern.sub(lambda match: ip_addresses[match.group(1)], line))
     except UnicodeDecodeError:
         print(f"Error reading file: {source_path}, skipping...")
-        return [f"Error reading file: {source_path}, skipping..."]
-    return sanitised_text_list
+        destination_path.unlink(missing_ok=True) 
 
 #Main program
 def main():
