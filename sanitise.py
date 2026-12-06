@@ -110,16 +110,6 @@ def ask_for_which_addresess_to_randomise(ip_dict: dict[str, object]) -> list[str
         if valid and not selected_indexes:
             print("No IPs selected, please try again")
 
-def create_new_sanitised_file(input_path: Path, sanitised_path: Path, ip_addresses: dict[str, str]) -> None:
-    cleaned_lines = sanitise_ip_addresses(input_path, sanitised_path, ip_addresses)
-    try:
-        with sanitised_path.open("w", encoding="utf-8") as file_to_write:
-            for line in cleaned_lines:
-                file_to_write.write(line)
-    except UnicodeEncodeError:
-        print(f"Error writing to file: {sanitised_path}, skipping...")
-        return
-
 #Function to search files for ip addresses, and replace
 def sanitise_ip_addresses(source_path: Path, destination_path: Path, ip_addresses: dict[str, str]) -> list[str]:
     pattern = re.compile(
@@ -163,7 +153,7 @@ def main():
 
     for file in files_to_sanitise:
         print(f"Sanitising {file} for IP addresses...")
-        create_new_sanitised_file(input_directory / file, sanitised_directory / file, selected)
+        sanitise_ip_addresses(input_directory / file, sanitised_directory / file, selected)
     print("Sanitisation complete! Mapped IPs are:")
     for ip in ip_to_randomise:
         print(f"Original: {ip_mapping_list[ip].orig_ip_address} - Mapped: {ip_mapping_list[ip].new_ip_address}")
@@ -178,10 +168,11 @@ if __name__ == "__main__":
     #Global variables
     ip_mapping_list = {}
     ipv4_pattern = re.compile(
-        r"(?<!\d)"
-        r"((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)"
-        r"(?:/(?:3[0-2]|[12]?\d))?"
-        r"(?!\d)"
+        r"(?<![0-9])"
+        r"(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}"
+        r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+        r"(?:/(?:3[0-2]|[12]?[0-9]))?"
+        r"(?![0-9])"
     )
     #Call main function
     main()
