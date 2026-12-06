@@ -9,19 +9,19 @@ class ipAddress:
         self.orig_ip_address = ip_address
         self.new_ip_address = self.gen_unique_ip()
 
-    def generate_new_ip(self):
+    def generate_new_ip(self) -> str:
         #Start with ipAddress 0.0.0.0
         unpacked_ip_address = ["0","0","0","0"]
         #Generate each octet randomly
         unpacked_ip_address[0] = str(randrange(1, 223))
-        unpacked_ip_address[1] = str(randrange(1, 255))
-        unpacked_ip_address[2] = str(randrange(1, 255))
-        unpacked_ip_address[3] = str(randrange(1, 255))
+        unpacked_ip_address[1] = str(randrange(0, 255))
+        unpacked_ip_address[2] = str(randrange(0, 255))
+        unpacked_ip_address[3] = str(randrange(0, 255))
         #Join each octet into a string with the '.' as a seperator
         new_ip_address = ".".join(unpacked_ip_address)
         return new_ip_address
 
-    def gen_unique_ip(self):
+    def gen_unique_ip(self) -> str | None:
         ip_address = self.generate_new_ip()
         valid_ip = False
         existing_ip_address = []
@@ -39,37 +39,32 @@ class ipAddress:
             else: ip_address = self.generate_new_ip()
 
 #Function to get a list of files within the directory
-def get_files(path_url: str):
-    input_path_url = Path(path_url)
+def get_files(path_url: Path) -> list:
     file_list = []
-    [file_list.append(file.name) for file in input_path_url.iterdir() if file.is_file()]
+    [file_list.append(file.name) for file in path_url.iterdir() if file.is_file()]
     return file_list
 
 #Function to confirm requested directory is valid
-def get_input_directory():
-    #input_good = False
+def get_input_directory() -> Path:
     while True:
-        input_path = input("What directory would you like to sanitise? ")
-        check_path = Path(input_path)
-        if check_path.is_dir():
-            #input_good = True
-            #Check if path entered ends with /, if not, add one
-            if input_path[:-1] == "/":
-                return input_path
-            else:
-                input_path += "/"
-                return input_path
+        input_path = Path(input("What directory would you like to sanitise? ")).expanduser()
+        if input_path.is_dir():
+            return input_path
         else: print(f"Invalid Path entered! {input_path} is not a directory.\n")
     
 
 #Find all ip addresses in the input files
-def find_all_addresses(input_directory: str, input_file: str):
+def find_all_addresses(input_directory: str | Path, input_file: str) -> None:
     ip_address_set = set()
-    with open(f"{input_directory}{input_file}") as current_file:
-        ip_address_search_list = []
-        for curr_line in current_file:
-            ip_address_search = re.findall(ipv4_pattern, curr_line)
-            ip_address_search_list = ip_address_search_list + ip_address_search
+    file_path = Path(input_directory) / input_file
+    try:
+        with file_path.open("r", encoding="utf-8") as current_file:
+            ip_address_search_list = []
+            for curr_line in current_file:
+                ip_address_search_list.extend(re.findall(ipv4_pattern, curr_line))
+    except UnicodeDecodeError:
+        print(f"Error reading file: {file_path}, skipping...")
+        return
     #Previous seach can include slash notation, remove this
     for unformatted_ip_address in ip_address_search_list:
         formatted_ip_address = unformatted_ip_address.split("/")
@@ -78,77 +73,119 @@ def find_all_addresses(input_directory: str, input_file: str):
     for ip_address in ip_address_set:
         ip_mapping_list.update({ip_address: ipAddress(ip_address)})
 
-#Function to search files for ip addresses, and replace
-def sanitise_ip_addresses(input_directory: str, input_file: str, index_list: list):
-    new_text = []
-    for number in index_list:
-        with open(f"{input_directory}{input_file}") as current_file:
-            for curr_line in current_file:
-                if re.search(number, curr_line):
-                    sanitised_text = re.sub(ip_mapping_list[number].orig_ip_address, ip_mapping_list[number].new_ip_address, curr_line)
-                    new_text.append(sanitised_text)
-                else:
-                    new_text.append(curr_line)
-    return new_text
-
-def ask_for_which_addresess_to_randomise(input_list: dict):
-    index_number = 0
-    ip_list = []
+def ask_for_which_addresess_to_randomise(ip_dict: dict[str, object]) -> list[str]:
+    ip_list = list(ip_dict)
     print("Found the following IPs:")
-    for ip in input_list:
-        print(f"[{index_number}]: {ip}")
-        index_number += 1
-        ip_list.append(ip)
+    for index, ip in enumerate(ip_list):
+        print(f"[{index}]: {ip}")
+    
     while True:
-        list = input(f"Enter the numbers as a comma seperated list, e.g. 0,1,5: ")
-        list = list.split(',')
-        number_list = []
-        valid_list = True
-        for item in list:
-            try:
-                number_list.append(int(item))
-            except ValueError:
-                print(f"Error: {item} found in list, please try again")
-                valid_list = False
-        if valid_list:
-            ip_to_randomise = []
-            for number in number_list:
-                ip_to_randomise.append(ip_list[number])
-            return ip_to_randomise
+        choices = input(f"Enter the numbers as a comma seperated list, e.g. 0,1,5 or 'all' for all: ").strip()
+        if choices.lower() == "all":
+            return ip_list
 
-def create_new_sanitised_file(input_directory: str, input_file: str, ip_index: list):
-    cleaned_list = sanitise_ip_addresses(input_directory, input_file, ip_index)
-    with open(f"{input_directory}/cleaned_{input_file}.txt", "w") as file_to_write:
-        for line in cleaned_list:
-            file_to_write.write(line)
-    with open(f"{input_directory}/mapped-ips.txt", "w") as file_to_write:
-        for ip in ip_index:
-            file_to_write.write(f"Original: {ip_mapping_list[ip].orig_ip_address} - Mapped: {ip_mapping_list[ip].new_ip_address}\n")
+        selected_indexes: list[int] = []
+        seen: set[int] = set()
+        valid = True
+
+        for item in choices.split(","):
+            item = item.strip()
+            if not item:
+                print("Error: empty value found in selection, please try again")
+                valid = False
+                continue
+            try:
+                number = int(item)
+            except ValueError:
+                print(f"Error: {item!r} is not a valid number, please try again")
+                valid = False
+                continue
+            if number < 0 or number >= len(ip_list):
+                print(f"Error: {number} is out of range (0-{len(ip_list) - 1}), please try again")
+                valid = False
+                continue
+            if number not in seen:
+                seen.add(number)
+                selected_indexes.append(number)
+
+        if valid and selected_indexes:
+            return [ip_list[number] for number in selected_indexes]
+
+        if valid and not selected_indexes:
+            print("No IPs selected, please try again")
+
+def create_new_sanitised_file(input_path: Path, sanitised_path: Path, ip_addresses: dict[str, str]) -> None:
+    cleaned_lines = sanitise_ip_addresses(input_path, ip_addresses)
+    try:
+        with sanitised_path.open("w", encoding="utf-8") as file_to_write:
+            for line in cleaned_lines:
+                file_to_write.write(line)
+    except UnicodeEncodeError:
+        print(f"Error writing to file: {sanitised_path}, skipping...")
+        return
+
+#Function to search files for ip addresses, and replace
+def sanitise_ip_addresses(file_path: Path, ip_addresses: dict[str, str]) -> list[str]:
+    pattern = re.compile(
+        r"(?<![0-9])("
+        + "|".join(re.escape(ip) for ip in sorted(ip_addresses, key=len, reverse=True))
+        + r")(?![0-9])"
+    )
+    sanitised_text_list: list[str] = []
+    try:
+        with file_path.open("r", encoding="utf-8") as current_file:
+            for curr_line in current_file:
+                sanitised_text_list.append(pattern.sub(lambda match: ip_addresses[match.group(1)], curr_line))
+    except UnicodeDecodeError:
+        print(f"Error reading file: {file_path}, skipping...")
+        return [f"Error reading file: {file_path}, skipping..."]
+    return sanitised_text_list
 
 #Main program
 def main():
     print("-" * 30)
-    input_directory = str(get_input_directory())
+    input_directory = get_input_directory()
     print("-" * 30)
-    print(f"Beginning scan of {input_directory}...")
+    print(f"Beginning scan of {str(input_directory)}...")
     files_to_sanitise = get_files(input_directory)
     print(f"Following files found!\n{files_to_sanitise}")
     for file in files_to_sanitise:
         print(f"Processing {file} for IP addresses...")
         find_all_addresses(input_directory, file)
     ip_to_randomise = ask_for_which_addresess_to_randomise(ip_mapping_list)
+    selected = {
+        ip_mapping_list[ip].orig_ip_address: ip_mapping_list[ip].new_ip_address
+        for ip in ip_to_randomise
+    }
+
+    if not selected:
+        return
+
+    sanitised_directory = input_directory / "sanitised"
+    sanitised_directory.mkdir(exist_ok=True)
+    sanitised_mapped_ips_path = sanitised_directory / "mapped-ips.txt"
+
     for file in files_to_sanitise:
         print(f"Sanitising {file} for IP addresses...")
-        create_new_sanitised_file(input_directory, file, ip_to_randomise)
+        create_new_sanitised_file(input_directory / file, sanitised_directory / file, selected)
     print("Sanitisation complete! Mapped IPs are:")
     for ip in ip_to_randomise:
         print(f"Original: {ip_mapping_list[ip].orig_ip_address} - Mapped: {ip_mapping_list[ip].new_ip_address}")
-    print("Mapped IPs have also been written to mapped-ips.txt in the input directory.")
+    with sanitised_mapped_ips_path.open("w", encoding="utf-8") as file_to_write:
+        for ip in ip_to_randomise:
+            file_to_write.write(f"Original: {ip_mapping_list[ip].orig_ip_address} - Mapped: {ip_mapping_list[ip].new_ip_address}\n")
+
+    print("Mapped IPs have also been written to mapped-ips.txt in the input / sanitised directory.")
 
 #Only run if called directly, define global variables
 if __name__ == "__main__":
     #Global variables
     ip_mapping_list = {}
-    ipv4_pattern = "(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)(?:/[0-9]{1,2}| |$)"
+    ipv4_pattern = re.compile(
+        r"(?<!\d)"
+        r"((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+        r"(?:/(?:3[0-2]|[12]?\d))?"
+        r"(?!\d)"
+    )
     #Call main function
     main()
