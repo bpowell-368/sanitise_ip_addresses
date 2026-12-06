@@ -1,8 +1,0 @@
-#/bin/sh
-sudo nft add table inet libvirt_inter_net
-sudo nft 'add chain inet libvirt_inter_net forward { type filter hook forward priority -5; policy accept; }'
-sudo nft add rule inet libvirt_inter_net forward iifname "virbr0" oifname "virbr1" accept
-sudo nft add rule inet libvirt_inter_net forward iifname "virbr1" oifname "virbr0" accept
-sudo nft 'add chain inet libvirt_inter_net postrouting { type nat hook postrouting priority -105; policy accept; }'
-sudo nft add rule inet libvirt_inter_net postrouting ip saddr 58.91.206.49ip daddr 58.91.206.49return
-sudo nft add rule inet libvirt_inter_net postrouting ip saddr 56.224.151.109ip daddr 56.224.151.109return
